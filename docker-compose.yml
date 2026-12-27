@@ -1,0 +1,55 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq-umkm
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ecommerce-net
+
+  app:
+    build: .
+    environment:
+      - VAULT_ADDR=http://vault-umkm:8200
+      - VAULT_TOKEN=${VAULT_TOKEN}
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_QUEUE=antrean_invoice
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - ecommerce-net
+
+  worker:
+    build: .
+    command: ["python", "worker.py"]
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+      - QUEUE_NAME=antrean_invoice
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - ecommerce-net
+
+  nginx:
+    image: nginx:latest
+    container_name: nginx-umkm
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - app
+    networks:
+      - ecommerce-net
+
+networks:
+  ecommerce-net:
+    external: true
